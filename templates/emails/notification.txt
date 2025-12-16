@@ -1,0 +1,6 @@
+Уведомление: {{ notification.title }}
+
+Сообщение:
+{{ notification.message }}
+
+Дата: {{ notification.created_at }}

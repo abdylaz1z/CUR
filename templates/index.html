@@ -1,0 +1,605 @@
+<!doctype html>
+<html lang="ru" class="h-full">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Логистический хаб</title>
+    <link href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" rel="stylesheet" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+      /* Responsive map sizing */
+      .map { height: 40vh; min-height: 300px; }
+      @media (min-width: 1024px) { .map { height: 60vh; } }
+
+      /* small niceties for toast and panels */
+      .toast-enter { transform: translateY(-6px); opacity: 0; }
+      .toast-enter-active { transform: translateY(0); opacity: 1; transition: all 200ms ease; }
+    </style>
+  </head>
+  <body class="bg-gray-100 dark:bg-gray-900 text-gray-900 dark:text-gray-100 h-full">
+    <div class="min-h-screen flex flex-col">
+      <header class="bg-white dark:bg-gray-800 shadow">
+        <div class="max-w-7xl mx-auto py-3 px-4 flex items-center justify-between gap-4">
+          <div class="flex items-center gap-3">
+            <button id="mobileMenuBtn" class="lg:hidden p-2 rounded hover:bg-gray-100 dark:hover:bg-gray-700">☰</button>
+            <h1 class="text-xl sm:text-2xl font-semibold">Логистический хаб</h1>
+            <span id="connectionStatus" class="ml-4 text-sm px-2 py-1 rounded bg-yellow-100 dark:bg-yellow-900 text-yellow-800 hidden">Подключение...</span>
+          </div>
+
+          <nav id="topNav" class="hidden lg:flex items-center gap-4">
+            <button id="pushToggle" class="px-3 py-1 bg-indigo-600 text-white rounded text-sm">Подписаться на push</button>
+            <button id="pushUnsub" class="px-3 py-1 ml-2 bg-red-500 text-white rounded text-sm">Отписаться</button>
+            <span id="pushStatusBadge" class="ml-2 inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-200">—</span>
+            <div class="relative">
+              <button id="notifCenterBtn" class="px-3 py-1 bg-gray-200 dark:bg-gray-700 rounded text-sm flex items-center gap-2">
+                Уведомления
+                <span id="notifBadge" class="hidden inline-flex items-center justify-center px-2 py-0.5 text-xs font-medium bg-red-600 text-white rounded-full">0</span>
+              </button>
+              <div id="notifDropdown" class="hidden absolute right-0 mt-2 w-80 bg-white dark:bg-gray-800 rounded shadow-lg overflow-hidden z-50">
+                <div class="p-2 border-b border-gray-100 dark:border-gray-700 text-sm font-medium flex items-center justify-between">
+                  <div>Уведомления</div>
+                  <div class="flex items-center gap-2">
+                    <select id="notifFilterLevel" class="text-sm bg-white dark:bg-gray-800 border rounded px-2 py-1">
+                      <option value="">Все уровни</option>
+                      <option value="info">Info</option>
+                      <option value="warning">Warning</option>
+                      <option value="critical">Critical</option>
+                    </select>
+                    <select id="notifFilterRead" class="text-sm bg-white dark:bg-gray-800 border rounded px-2 py-1">
+                      <option value="">Все</option>
+                      <option value="false">Непрочитанные</option>
+                      <option value="true">Прочитанные</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="p-2 border-b border-gray-100 dark:border-gray-700 text-xs text-gray-500">Фильтр по дате</div>
+                <div class="p-2 flex gap-2">
+                  <input id="notifDateFrom" type="date" class="text-sm p-1 rounded bg-white dark:bg-gray-800" />
+                  <input id="notifDateTo" type="date" class="text-sm p-1 rounded bg-white dark:bg-gray-800" />
+                </div>
+                <div id="notifList" class="max-h-56 overflow-auto"></div>
+                <div class="p-2 border-t border-gray-100 dark:border-gray-700 flex items-center justify-between">
+                  <div class="text-sm flex flex-col">
+                    <button id="markAllRead" class="text-sm text-indigo-600 mb-1">Отметить всё как прочитанное (страница)</button>
+                    <button id="markAllByFilter" class="text-sm text-red-600">Отметить всё по фильтру</button>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <button id="notifPrev" class="px-2 py-1 text-sm bg-gray-100 dark:bg-gray-700 rounded">‹</button>
+                    <span id="notifPage" class="text-sm">1</span>
+                    <button id="notifNext" class="px-2 py-1 text-sm bg-gray-100 dark:bg-gray-700 rounded">›</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <button id="themeToggle" class="px-3 py-1 bg-gray-200 dark:bg-gray-700 rounded text-sm">Тема</button>
+            <button id="tasksBtn" class="px-3 py-1 bg-gray-200 dark:bg-gray-700 rounded text-sm">Задачи</button>
+          </nav>
+
+          <div class="flex items-center gap-3">
+            <div id="authArea" class="flex items-center gap-2">
+              <input id="username" type="text" placeholder="username" class="px-2 py-1 rounded bg-gray-50 dark:bg-gray-700 hidden lg:inline" />
+              <input id="password" type="password" placeholder="password" class="px-2 py-1 rounded bg-gray-50 dark:bg-gray-700 hidden lg:inline" />
+              <button id="loginBtn" class="px-3 py-1 bg-blue-600 text-white rounded text-sm">Войти</button>
+              <button id="logoutBtn" class="px-3 py-1 bg-gray-300 dark:bg-gray-600 rounded text-sm hidden">Выйти</button>
+            </div>
+          </div>
+        </div>
+        <!-- Mobile nav -->
+        <div id="mobileMenu" class="lg:hidden px-4 pb-3 hidden">
+          <div class="flex gap-2">
+            <button id="mPushToggle" class="flex-1 px-3 py-2 bg-indigo-600 text-white rounded">Push</button>
+            <button id="mNotifCenterBtn" class="flex-1 px-3 py-2 bg-gray-200 dark:bg-gray-700 rounded">Уведомления</button>
+          </div>
+        </div>
+      </header>
+
+      <main class="flex-1 max-w-7xl mx-auto p-4 w-full lg:p-6">
+        <section class="grid grid-cols-1 lg:grid-cols-4 gap-6">
+          <div class="lg:col-span-3 bg-white dark:bg-gray-800 rounded shadow p-4 flex flex-col">
+            <div class="flex items-center justify-between mb-3">
+              <h2 class="text-lg font-medium">Карта маршрутов и устройства</h2>
+              <div class="text-sm text-gray-500 dark:text-gray-300">Масштаб и центр карты можно изменять</div>
+            </div>
+            <div id="map" class="map rounded shadow-sm flex-1"></div>
+          </div>
+
+          <aside class="bg-white dark:bg-gray-800 rounded shadow p-4 flex flex-col">
+            <h2 class="text-lg font-medium mb-2">Панель</h2>
+            <div class="mb-3">
+              <div class="text-sm text-gray-500 dark:text-gray-300">KPI</div>
+              <div class="mt-2 grid grid-cols-1 gap-2">
+                <div class="p-3 bg-gray-50 dark:bg-gray-700 rounded">Задачи в пути: <span id="kpi-in-transit">0</span></div>
+                <div class="p-3 bg-gray-50 dark:bg-gray-700 rounded">Доставлено сегодня: <span id="kpi-delivered">0</span></div>
+              </div>
+            </div>
+
+            <div class="flex-1 overflow-auto">
+              <div class="text-sm text-gray-500 dark:text-gray-300 mb-2">Устройства</div>
+              <div id="deviceList" class="space-y-2"></div>
+              <hr class="my-3" />
+              <div class="text-sm text-gray-500 dark:text-gray-300 mb-2">Задачи (последние)</div>
+              <div id="taskList" class="space-y-2"></div>
+            </div>
+          </aside>
+        </section>
+
+        <section class="mt-6 bg-white dark:bg-gray-800 rounded shadow p-4">
+          <h2 class="text-lg font-medium mb-2">Живая телеметрия</h2>
+          <div id="telemetry" class="space-y-2 max-h-48 overflow-auto"></div>
+        </section>
+      </main>
+
+      <footer class="bg-white dark:bg-gray-800 py-4">
+        <div class="max-w-7xl mx-auto px-6 text-sm text-gray-500">© Логистический хаб</div>
+      </footer>
+    </div>
+
+    <script>
+      // --- Theme persisted toggle ---
+      const themeToggle = document.getElementById('themeToggle');
+      const savedTheme = localStorage.getItem('theme');
+      if(savedTheme === 'dark') document.documentElement.classList.add('dark');
+      themeToggle.addEventListener('click', ()=>{
+        const isDark = document.documentElement.classList.toggle('dark');
+        localStorage.setItem('theme', isDark ? 'dark' : 'light');
+      });
+
+      // mobile menu
+      const mobileMenuBtn = document.getElementById('mobileMenuBtn');
+      const mobileMenu = document.getElementById('mobileMenu');
+      mobileMenuBtn.addEventListener('click', ()=> mobileMenu.classList.toggle('hidden'));
+
+  // Push / notifications controls
+  const pushToggle = document.getElementById('pushToggle');
+  const pushStatusBadge = document.getElementById('pushStatusBadge');
+  const pushUnsub = document.getElementById('pushUnsub');
+      const mPushToggle = document.getElementById('mPushToggle');
+  pushToggle.addEventListener('click', ()=> registerPush(true).then(()=> updatePushStatusUI()));
+  mPushToggle.addEventListener('click', ()=> registerPush(true));
+  pushUnsub.addEventListener('click', ()=> showUnsubConfirm());
+
+      // --- Initialize map ---
+      const map = L.map('map').setView([55.751244, 37.618423], 10);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+
+      const deviceMarkers = {};
+
+      function updateDevice(id, lat, lon, info){
+        if(!lat || !lon) return;
+        if(deviceMarkers[id]){
+          deviceMarkers[id].setLatLng([lat,lon]);
+        } else {
+          deviceMarkers[id] = L.marker([lat,lon]).addTo(map).bindPopup(info || id);
+          // add to sidebar
+          renderDeviceList();
+        }
+      }
+
+      // --- WebSocket client with reconnection/backoff and status indicator ---
+      function getQueryParam(name){ const params = new URLSearchParams(window.location.search); return params.get(name); }
+      const companyId = getQueryParam('company');
+      const wsProto = (location.protocol === 'https:') ? 'wss' : 'ws';
+      function buildWsUrl(){
+        let u = wsProto + '://' + location.host + '/ws/iot/telemetry/';
+        const token = localStorage.getItem('access_token');
+        const parts = [];
+        if(companyId) parts.push('company=' + companyId);
+        if(token) parts.push('token=' + token);
+        if(parts.length) u += '?' + parts.join('&');
+        return u;
+      }
+
+      let socket = null;
+      let wsBackoff = 1000;
+      const connectionStatus = document.getElementById('connectionStatus');
+
+      function setStatus(text, cls){ connectionStatus.textContent = text; connectionStatus.className = cls + ' ml-4 text-sm px-2 py-1 rounded'; connectionStatus.classList.remove('hidden'); }
+
+      function connectSocket(){
+        setStatus('Подключение...', 'bg-yellow-100 dark:bg-yellow-900 text-yellow-800');
+        socket = new WebSocket(buildWsUrl());
+        socket.addEventListener('open', ()=>{ wsBackoff = 1000; setStatus('Подключено', 'bg-green-100 dark:bg-green-900 text-green-800'); console.log('ws open'); });
+        socket.addEventListener('close', ()=>{ setStatus('Отключено, пытаемся...', 'bg-red-100 dark:bg-red-900 text-red-800'); setTimeout(()=> connectSocket(), wsBackoff); wsBackoff = Math.min(wsBackoff * 1.5, 30000); });
+        socket.addEventListener('error', (e)=>{ console.error('ws error', e); socket.close(); });
+        socket.addEventListener('message', (ev)=>{
+          try{
+            const msg = JSON.parse(ev.data);
+            if(msg.type === 'telemetry'){
+              const d = msg.payload;
+              const row = document.createElement('div');
+              row.className = 'p-2 bg-gray-50 dark:bg-gray-700 rounded';
+              row.innerText = `${d.id || d.identifier} @ ${d.lat},${d.lon} T:${d.temperature || '-'} H:${d.humidity || '-'} t:${new Date().toLocaleTimeString()}`;
+              document.getElementById('telemetry').prepend(row);
+              if(d.lat && d.lon){ updateDevice(d.id || d.identifier, d.lat, d.lon, row.innerText); }
+            }
+            if(msg.type === 'task.update'){
+              const p = msg.payload || {};
+              showToast(`Задача ${p.task_id} обновлена: ${p.status}`);
+              renderTaskList();
+              // refresh notifications list and badge
+              loadNotifications();
+            }
+          }catch(e){console.error(e)}
+        });
+      }
+
+      // start socket
+      connectSocket();
+
+      // --- toast ---
+      const toastContainer = document.createElement('div');
+      toastContainer.style.position = 'fixed';
+      toastContainer.style.right = '1rem';
+      toastContainer.style.top = '1rem';
+      toastContainer.style.zIndex = 9999;
+      document.body.appendChild(toastContainer);
+
+      function showToast(text, timeout=5000){
+        const el = document.createElement('div');
+        el.className = 'mb-2 p-3 bg-white dark:bg-gray-700 shadow rounded';
+        el.innerText = text;
+        toastContainer.appendChild(el);
+        setTimeout(()=>{ el.remove(); }, timeout);
+      }
+
+      // --- API helper ---
+      function apiFetch(path, opts={}){
+        const token = localStorage.getItem('access_token');
+        opts.headers = opts.headers || {};
+        if(token) opts.headers['Authorization'] = 'Bearer ' + token;
+        return fetch(path, opts).then(async r=>{
+          if(r.status === 204) return null;
+          const json = await r.json().catch(()=>null);
+          if(!r.ok) throw json || {status:r.status};
+          return json;
+        });
+      }
+
+      // VAPID public key fetched from server (filled by getVapidPublicKey)
+      let VAPID_PUBLIC_KEY = null;
+
+      // Fetch VAPID public key from server endpoint and store it
+      async function getVapidPublicKey(){
+        try{
+          const data = await apiFetch('/api/notifications/vapid-public-key/');
+          if(data && data.vapidPublicKey){
+            VAPID_PUBLIC_KEY = data.vapidPublicKey;
+            return VAPID_PUBLIC_KEY;
+          }
+        }catch(e){
+          // silently ignore — key may not be configured
+          console.debug('VAPID public key not available', e);
+        }
+        VAPID_PUBLIC_KEY = null;
+        return null;
+      }
+
+      // initial load: devices and tasks
+      function renderDeviceList(){
+        const container = document.getElementById('deviceList'); container.innerHTML = '';
+        Object.keys(deviceMarkers).forEach(id=>{
+          const marker = deviceMarkers[id];
+          const el = document.createElement('div');
+          el.className = 'p-2 bg-gray-50 dark:bg-gray-700 rounded flex items-center justify-between';
+          el.innerHTML = `<div class="text-sm">${id}</div><div class=\"text-xs text-gray-500\">${marker.getLatLng().lat.toFixed(4)}, ${marker.getLatLng().lng.toFixed(4)}</div>`;
+          el.addEventListener('click', ()=>{ map.setView(marker.getLatLng(), 14); marker.openPopup(); });
+          container.appendChild(el);
+        });
+      }
+
+      async function renderTaskList(){
+        const container = document.getElementById('taskList'); container.innerHTML = '';
+        try{
+          const tasks = await apiFetch('/api/tasks/?ordering=-updated_at');
+          if(Array.isArray(tasks)){
+            tasks.slice(0,10).forEach(t=>{
+              const el = document.createElement('div');
+              el.className = 'p-2 bg-gray-50 dark:bg-gray-700 rounded';
+              el.innerHTML = `<div class=\"font-medium\">#${t.id} ${t.title || ''}</div><div class=\"text-xs text-gray-500\">${t.status} • ${t.eta || ''}</div>`;
+              container.appendChild(el);
+            });
+          }
+        }catch(e){ /* ignore */ }
+      }
+
+      // --- Notifications center ---
+      const notifCenterBtn = document.getElementById('notifCenterBtn');
+      const mNotifCenterBtn = document.getElementById('mNotifCenterBtn');
+      const notifDropdown = document.getElementById('notifDropdown');
+      const notifList = document.getElementById('notifList');
+      const notifBadge = document.getElementById('notifBadge');
+      const markAllReadBtn = document.getElementById('markAllRead');
+
+      notifCenterBtn.addEventListener('click', (e)=>{ notifDropdown.classList.toggle('hidden'); loadNotifications(); });
+      mNotifCenterBtn.addEventListener('click', (e)=>{ notifDropdown.classList.toggle('hidden'); loadNotifications(); });
+      markAllReadBtn.addEventListener('click', async ()=>{ await markAllRead(); loadNotifications(); });
+
+      async function loadNotifications(){
+        try{
+          // build query with filters & pagination
+          const params = new URLSearchParams();
+          params.set('ordering','-created_at');
+          params.set('page', notifState.page);
+          params.set('page_size', notifState.pageSize);
+          const level = document.getElementById('notifFilterLevel').value;
+          const read = document.getElementById('notifFilterRead').value;
+          const dateFrom = document.getElementById('notifDateFrom').value;
+          const dateTo = document.getElementById('notifDateTo').value;
+          if(level) params.set('level', level);
+          if(read) params.set('read', read);
+          if(dateFrom) params.set('created_after', new Date(dateFrom).toISOString());
+          if(dateTo) params.set('created_before', new Date(dateTo).toISOString());
+
+          const list = await apiFetch('/api/notifications/?' + params.toString());
+          let unread = 0;
+          notifList.innerHTML = '';
+          // DRF paginated response has 'results'
+          let results = list;
+          if(list && list.results) results = list.results;
+          notifState.currentIds = [];
+          if(Array.isArray(results)){
+            results.forEach(n=>{
+              const el = document.createElement('div');
+              el.className = 'p-2 border-b border-gray-100 dark:border-gray-700 cursor-pointer';
+              el.innerHTML = `<div class=\"font-medium\">${n.title}</div><div class=\"text-xs text-gray-500\">${new Date(n.created_at).toLocaleString()}</div><div class=\"text-sm mt-1\">${n.message.slice(0,150)}</div>`;
+              el.addEventListener('click', ()=> showNotificationDetail(n));
+              if(!n.read){
+                el.classList.add('bg-gray-50','dark:bg-gray-700');
+                unread += 1;
+              }
+              notifState.currentIds.push(n.id);
+              notifList.appendChild(el);
+            });
+          }
+          // update pagination UI
+          if(list && list.next) notifState.hasNext = true; else notifState.hasNext = false;
+          if(list && list.previous) notifState.hasPrev = true; else notifState.hasPrev = false;
+          document.getElementById('notifPage').innerText = String(notifState.page);
+          if(unread>0){ notifBadge.classList.remove('hidden'); notifBadge.innerText = String(unread); } else { notifBadge.classList.add('hidden'); }
+        }catch(e){ console.error('loadNotifications', e); }
+      }
+
+      async function markAsRead(id){
+        try{ await apiFetch(`/api/notifications/${id}/`, { method: 'PATCH', headers: {'Content-Type':'application/json'}, body: JSON.stringify({read:true}) }); }catch(e){ console.error(e); }
+      }
+
+      async function markAllRead(){
+        try{
+          // use bulk endpoint when available
+          const ids = notifState.currentIds || [];
+          if(ids.length){
+            await apiFetch('/api/notifications/mark-read/', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ids}) });
+          }
+        }catch(e){ console.error(e); }
+      }
+
+      // --- Background tasks UI ---
+      const tasksBtn = document.getElementById('tasksBtn');
+      let tasksModal = null;
+      tasksBtn.addEventListener('click', async ()=>{
+        if(tasksModal){ tasksModal.classList.toggle('hidden'); return; }
+        tasksModal = document.createElement('div');
+        tasksModal.className = 'fixed inset-0 flex items-center justify-center z-60';
+        tasksModal.innerHTML = `<div class="bg-black/50 absolute inset-0"></div><div class="bg-white dark:bg-gray-800 rounded shadow p-4 max-w-2xl z-50"><div class="flex items-center justify-between"><div class="font-bold">Фоновые задачи</div><div><button id=\"_refreshTasks\" class=\"px-2 py-1 bg-gray-100 rounded\">Обновить</button><button id=\"_closeTasks\" class=\"px-2 py-1 ml-2 bg-gray-200 rounded\">Закрыть</button></div></div><div id=\"tasksList\" class=\"mt-3 max-h-80 overflow-auto\">Загрузка...</div></div>`;
+        document.body.appendChild(tasksModal);
+        document.getElementById('_closeTasks').addEventListener('click', ()=>{ tasksModal.remove(); tasksModal=null; });
+        document.getElementById('_refreshTasks').addEventListener('click', ()=> loadBackgroundTasks());
+        await loadBackgroundTasks();
+      });
+
+      async function loadBackgroundTasks(){
+        try{
+          const el = document.getElementById('tasksList');
+          el.innerHTML = 'Загрузка...';
+          const list = await apiFetch('/api/background-tasks/');
+          if(list && list.results) results = list.results; else results = list || [];
+          el.innerHTML = '';
+          results.forEach(t=>{
+            const row = document.createElement('div');
+            row.className = 'p-2 border-b border-gray-100 dark:border-gray-700';
+            row.innerHTML = `<div class=\"flex items-center justify-between\"><div><div class=\"font-medium\">${t.name}</div><div class=\"text-xs text-gray-500\">${t.task_id}</div></div><div class=\"text-sm\">${t.status}</div></div>`;
+            el.appendChild(row);
+          });
+        }catch(e){ console.error(e); }
+      }
+
+      // notification state for pagination
+      const notifState = { page: 1, pageSize: 10, hasNext: false, hasPrev: false };
+      document.getElementById('notifPrev').addEventListener('click', ()=>{ if(notifState.page>1){ notifState.page -= 1; loadNotifications(); } });
+      document.getElementById('notifNext').addEventListener('click', ()=>{ if(notifState.hasNext){ notifState.page += 1; loadNotifications(); } });
+
+      // show detail modal
+      function showNotificationDetail(n){
+        // simple modal
+        const modal = document.createElement('div');
+        modal.className = 'fixed inset-0 flex items-center justify-center z-60';
+        modal.innerHTML = `<div class=\"bg-black/50 absolute inset-0\"></div><div class=\"bg-white dark:bg-gray-800 rounded shadow p-4 max-w-md z-50\"><div class=\"font-bold text-lg\">${n.title}</div><div class=\"text-xs text-gray-500\">${new Date(n.created_at).toLocaleString()}</div><div class=\"mt-2\">${n.message}</div><div class=\"mt-4 flex justify-end gap-2\"><button id=\"_markread\" class=\"px-3 py-1 bg-indigo-600 text-white rounded\">Отметить как прочитанное</button><button id=\"_close\" class=\"px-3 py-1 bg-gray-200 rounded\">Закрыть</button></div></div>`;
+        document.body.appendChild(modal);
+        document.getElementById('_close').addEventListener('click', ()=>{ modal.remove(); });
+        document.getElementById('_markread').addEventListener('click', async ()=>{ await markAsRead(n.id); modal.remove(); loadNotifications(); });
+      }
+
+      // mark all by filter (server-side)
+      document.getElementById('markAllByFilter').addEventListener('click', async ()=>{
+        const filters = {
+          level: document.getElementById('notifFilterLevel').value || undefined,
+          read: document.getElementById('notifFilterRead').value || undefined,
+          created_after: document.getElementById('notifDateFrom').value ? new Date(document.getElementById('notifDateFrom').value).toISOString() : undefined,
+          created_before: document.getElementById('notifDateTo').value ? new Date(document.getElementById('notifDateTo').value).toISOString() : undefined,
+        };
+        try{
+          // preview
+          const preview = await apiFetch('/api/notifications/mark-read/', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ preview: true, all: true, filters }) });
+          const count = preview.preview_count || 0;
+          // show confirmation modal
+          const modal = document.createElement('div');
+          modal.className = 'fixed inset-0 flex items-center justify-center z-60';
+          modal.innerHTML = `<div class=\"bg-black/50 absolute inset-0\"></div><div class=\"bg-white dark:bg-gray-800 rounded shadow p-4 max-w-lg z-50\"><div class=\"font-bold text-lg\">Подтвердите массовую операцию</div><div class=\"text-sm text-gray-600 mt-2\">Будет помечено уведомлений: <strong>${count}</strong></div><div class=\"mt-4 flex justify-end gap-2\"><button id=\"_confirmBulk\" class=\"px-3 py-1 bg-red-600 text-white rounded\">Выполнить</button><button id=\"_cancelBulk\" class=\"px-3 py-1 bg-gray-200 rounded\">Отмена</button></div></div>`;
+          document.body.appendChild(modal);
+          document.getElementById('_cancelBulk').addEventListener('click', ()=>{ modal.remove(); });
+          document.getElementById('_confirmBulk').addEventListener('click', async ()=>{
+            try{
+              // request async processing
+              const res = await apiFetch('/api/notifications/mark-read/', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ all: true, filters, async: true }) });
+              if(res && res.task_id){
+                showToast(`Запущена фоновая задача: ${res.task_id}. Затронутых: ${res.estimated}`);
+              } else if(res && res.marked){
+                showToast(`Отмечено: ${res.marked}`);
+              }
+              modal.remove();
+              loadNotifications();
+            }catch(e){ console.error(e); showToast('Ошибка при массовой отметке'); modal.remove(); }
+          });
+        }catch(e){ console.error(e); showToast('Ошибка при предварительной оценке'); }
+      });
+
+      apiFetch('/api/devices/').then(list=>{
+        if(Array.isArray(list)){
+          list.forEach(dev=>{
+            const last = dev.telemetry && dev.telemetry[0];
+            if(last && last.latitude && last.longitude){
+              updateDevice(dev.identifier, parseFloat(last.latitude), parseFloat(last.longitude), dev.name);
+            }
+          });
+          renderDeviceList();
+        }
+      }).catch(()=>{});
+      renderTaskList();
+
+      // --- Auth handling ---
+      const loginBtn = document.getElementById('loginBtn');
+      const logoutBtn = document.getElementById('logoutBtn');
+      loginBtn.addEventListener('click', ()=>{
+        const username = document.getElementById('username').value;
+        const password = document.getElementById('password').value;
+        fetch('/api/token/', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({username,password})})
+          .then(r=>r.json()).then(data=>{
+            if(data && data.access){
+              localStorage.setItem('access_token', data.access);
+              localStorage.setItem('refresh_token', data.refresh);
+              loginBtn.classList.add('hidden');
+              logoutBtn.classList.remove('hidden');
+              // reconnect socket with token
+              try{ socket && socket.close(); }catch(e){}
+              connectSocket();
+              registerPush();
+            } else {
+              alert('Login failed');
+            }
+          }).catch(e=>{ alert('Login error'); });
+      });
+      logoutBtn.addEventListener('click', ()=>{
+        localStorage.removeItem('access_token');
+        localStorage.removeItem('refresh_token');
+        loginBtn.classList.remove('hidden');
+        logoutBtn.classList.add('hidden');
+        try{ socket && socket.close(); }catch(e){}
+      });
+
+      // reflect existing token
+      if(localStorage.getItem('access_token')){
+        loginBtn.classList.add('hidden');
+        logoutBtn.classList.remove('hidden');
+      }
+
+      // --- Push subscription registration ---
+      async function registerPush(force=false){
+        if(!('serviceWorker' in navigator) || !('PushManager' in window)) { showToast('Push не поддерживается в этом браузере'); return; }
+        try{
+          const reg = await navigator.serviceWorker.register('/service-worker.js');
+
+          // ensure we have VAPID key
+          const key = VAPID_PUBLIC_KEY || await getVapidPublicKey();
+          if(!key) { showToast('VAPID ключ не настроен на сервере'); return; }
+
+          const existingSub = await reg.pushManager.getSubscription();
+          if(!existingSub || force){
+            const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(key) });
+            // send to server
+            await apiFetch('/api/push-subscriptions/', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({endpoint: sub.endpoint, p256dh: btoa(String.fromCharCode(...new Uint8Array(sub.getKey('p256dh')))), auth: btoa(String.fromCharCode(...new Uint8Array(sub.getKey('auth'))))})});
+            showToast('Подписка на push активирована');
+            updatePushStatusUI();
+          } else {
+            showToast('Уже подписаны на push');
+          }
+        }catch(e){ console.error('Push register error', e); showToast('Ошибка регистрации push'); updatePushStatusUI(); }
+      }
+
+      async function unsubscribePush(){
+        try{
+          const reg = await navigator.serviceWorker.getRegistration();
+          if(!reg) { showToast('Service worker не зарегистрирован'); return; }
+          const sub = await reg.pushManager.getSubscription();
+          if(!sub){ showToast('Нет активной подписки'); return; }
+          const endpoint = sub.endpoint;
+          const unsubbed = await sub.unsubscribe();
+          if(unsubbed){
+            // notify server to remove record
+            await apiFetch('/api/push-subscriptions/unsubscribe/', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ endpoint }) });
+            showToast('Отписка от push выполнена');
+          } else {
+            showToast('Не удалось отписаться локально');
+          }
+        }catch(e){ console.error('unsubscribePush', e); showToast('Ошибка при отписке'); }
+        updatePushStatusUI();
+      }
+
+      function showUnsubConfirm(){
+        const modal = document.createElement('div');
+        modal.className = 'fixed inset-0 flex items-center justify-center z-60';
+        modal.innerHTML = `<div class="bg-black/50 absolute inset-0"></div><div class="bg-white dark:bg-gray-800 rounded shadow p-4 max-w-md z-50"><div class="font-bold text-lg">Подтвердите отписку</div><div class="text-sm text-gray-600 mt-2">Вы действительно хотите отписаться от push-уведомлений?</div><div class="mt-4 flex justify-end gap-2"><button id="_confirmUnsub" class="px-3 py-1 bg-red-600 text-white rounded">Отписаться</button><button id="_cancelUnsub" class="px-3 py-1 bg-gray-200 rounded">Отмена</button></div></div>`;
+        document.body.appendChild(modal);
+        document.getElementById('_cancelUnsub').addEventListener('click', ()=>{ modal.remove(); });
+        document.getElementById('_confirmUnsub').addEventListener('click', async ()=>{
+          try{ await unsubscribePush(); }catch(e){} finally{ modal.remove(); }
+        });
+      }
+
+      function urlBase64ToUint8Array(base64String) {
+        const padding = '='.repeat((4 - base64String.length % 4) % 4);
+        const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+        const rawData = window.atob(base64);
+        const outputArray = new Uint8Array(rawData.length);
+        for (let i = 0; i < rawData.length; ++i) {
+          outputArray[i] = rawData.charCodeAt(i);
+        }
+        return outputArray;
+      }
+
+      // update push status UI
+      async function updatePushStatusUI(){
+        try{
+          if(!('serviceWorker' in navigator) || !('PushManager' in window)){
+            pushStatusBadge.innerText = 'unsupported';
+            pushStatusBadge.className = 'ml-2 inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-200';
+            pushToggle.disabled = true;
+            return;
+          }
+          const reg = await navigator.serviceWorker.getRegistration();
+          if(!reg){
+            pushStatusBadge.innerText = 'no SW';
+            pushToggle.disabled = false;
+            return;
+          }
+          const sub = await reg.pushManager.getSubscription();
+          if(sub){
+            pushStatusBadge.innerText = 'subscribed';
+            pushStatusBadge.className = 'ml-2 inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-green-100 dark:bg-green-800 text-green-800 dark:text-green-100';
+            pushToggle.innerText = 'Обновить подписку';
+          } else {
+            pushStatusBadge.innerText = 'not subscribed';
+            pushStatusBadge.className = 'ml-2 inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-yellow-100 dark:bg-yellow-900 text-yellow-800 dark:text-yellow-100';
+            pushToggle.innerText = 'Подписаться на push';
+          }
+        }catch(e){ console.error('updatePushStatusUI', e); pushStatusBadge.innerText = 'error'; }
+      }
+
+      // auto-register push if logged in (first fetch VAPID key) and update UI
+      (async ()=>{
+        await getVapidPublicKey();
+        if(localStorage.getItem('access_token')){ await updatePushStatusUI(); }
+      })();
+    </script>
+  </body>
+</html>
